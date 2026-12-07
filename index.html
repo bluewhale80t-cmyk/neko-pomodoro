@@ -208,6 +208,44 @@
   @media (orientation:portrait){ body:not(.mode-kitchen) #rotate{display:flex} }
   @media (orientation:landscape) and (max-height:540px){ body.mode-kitchen #rotate{display:flex} }
 
+  /* ===== モード切り替えスイッチ(今のモードが光る) ===== */
+  .mode-switch{display:inline-flex;padding:3px;gap:2px;border-radius:999px;background:rgba(20,14,36,.55);
+    border:1px solid var(--glass-line);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+  .mode-switch button{border:none;background:transparent;color:var(--text);font:inherit;font-size:14px;
+    padding:6px 14px;border-radius:999px;cursor:pointer;opacity:.7;white-space:nowrap;transition:background .2s,opacity .2s}
+  .mode-switch button.on{opacity:1;font-weight:800;color:#3a2a1a;cursor:default}
+  .mode-switch button.on[data-mode="pomodoro"]{background:var(--accent)}
+  .mode-switch button.on[data-mode="kitchen"]{background:var(--kitchen)}
+  .mode-switch button:not(.on):hover{opacity:1}
+
+  /* キッチン画面に出す「ポモドーロは一時停止中」の小さな表示 */
+  .k-pomo{display:none;align-self:center;font-size:13px;padding:5px 12px;border-radius:999px;cursor:pointer;
+    background:rgba(255,197,138,.16);border:1px solid rgba(255,197,138,.45);color:var(--accent)}
+  .k-pomo.show{display:block}
+  body.mode-kitchen .snd-pomo{display:none}   /* キッチン中はポモドーロの音を出さない */
+
+  /* ===== 起動時のモード選択 ===== */
+  #chooser{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;
+    gap:clamp(12px,3vh,22px);padding:20px;background:rgba(22,16,40,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+  body.choosing #chooser{display:flex}
+  body.choosing #rotate{display:none !important}
+  #chooser .hello{display:flex;align-items:center;gap:12px;font-size:clamp(15px,2.4vh,18px);text-shadow:0 1px 6px rgba(0,0,0,.5)}
+  #chooser .hello img{width:clamp(48px,9vh,64px);height:clamp(48px,9vh,64px);border-radius:50%;object-fit:cover;border:2px solid #f3d7b8}
+  #chooser .cards{display:flex;gap:14px;width:min(640px,100%)}
+  .choose{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;
+    padding:clamp(16px,4vh,28px) 14px;border-radius:24px;border:1px solid var(--glass-line);color:var(--text);font:inherit;
+    background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:transform .15s}
+  .choose:active{transform:scale(.97)}
+  .choose .emo{font-size:clamp(38px,9vh,56px);line-height:1}
+  .choose .ttl{font-size:clamp(18px,3.2vh,22px);font-weight:800}
+  .choose .sub{font-size:13px;opacity:.85}
+  .choose.last[data-pick="pomodoro"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
+  .choose.last[data-pick="kitchen"]{border-color:var(--kitchen);box-shadow:0 0 0 2px var(--kitchen) inset}
+  .choose .tag{display:none;position:absolute;top:10px;right:12px;font-size:11px;padding:2px 8px;border-radius:999px;
+    background:rgba(255,255,255,.18)}
+  .choose.last .tag{display:block}
+  @media (orientation:portrait){ #chooser .cards{flex-direction:column;width:min(380px,100%)} }
+
   /* 🍅の数が増えたとき1回だけ弾む */
   #count.bump{animation:bump 300ms var(--ease-out)}
   @keyframes bump{50%{transform:scale(1.15)}}
@@ -244,7 +282,7 @@
         <div class="date" id="date"></div>
         <div class="chips">
           <div class="chip" id="count">🍅 0</div>
-          <button class="chip icon-btn" data-mode="kitchen" aria-label="キッチンモード">🍳 キッチン</button>
+          <div class="mode-switch" role="group" aria-label="モード"><button data-mode="pomodoro">🍅 ポモドーロ</button><button data-mode="kitchen">🍳 キッチン</button></div>
           <button class="chip icon-btn" id="settingsBtn" aria-label="設定">⚙</button>
         </div>
       </div>
@@ -269,10 +307,11 @@
     <div class="k-top">
       <div class="chip" id="kClock">--:--</div>
       <div style="display:flex;gap:8px">
-        <button class="chip icon-btn" data-mode="pomodoro" aria-label="ポモドーロモード">🍅 ポモドーロ</button>
+        <div class="mode-switch" role="group" aria-label="モード"><button data-mode="pomodoro">🍅 ポモドーロ</button><button data-mode="kitchen">🍳 キッチン</button></div>
         <button class="chip icon-btn" id="kSettingsBtn" aria-label="設定">⚙</button>
       </div>
     </div>
+    <button class="k-pomo" id="kPomo" data-mode="pomodoro">🍅 ポモドーロは一時停止中(のこり <span id="kPomoLeft">--:--</span>)</button>
     <div class="k-card">
       <div class="k-label" id="kLabel">ゆでるものをえらんでね</div>
       <div class="k-time" id="kTime">00:00</div>
@@ -316,11 +355,20 @@
       <h3 class="sec">🕰 表示</h3>
       <div class="row"><span>時刻の表示</span><div style="display:flex;gap:6px"><button class="toggle" data-clock="24">24時間</button><button class="toggle" data-clock="12">12時間</button></div></div>
       <h3 class="sec">🔔 音</h3>
-      <div class="snd"><span>ポモドーロの音</span><div class="snd-list" data-snd="pomoSound"></div></div>
+      <div class="snd snd-pomo"><span>ポモドーロの音</span><div class="snd-list" data-snd="pomoSound"></div></div>
       <div class="snd"><span>キッチンの音</span><div class="snd-list" data-snd="kitchenSound"></div></div>
       <p class="snd-note">押すと試し聞きできるよ</p>
       </div>
       <button class="btn close" id="closeSheet">とじる</button>
+    </div>
+  </div>
+
+  <!-- 起動時のモード選択 -->
+  <div id="chooser">
+    <div class="hello"><img src="img/cat-icon.webp" alt=""><span id="chooserHello">なにする?</span></div>
+    <div class="cards">
+      <button class="choose" data-pick="pomodoro"><span class="tag">前回</span><span class="emo">🍅</span><span class="ttl">ポモドーロ</span><span class="sub">集中する・横画面</span></button>
+      <button class="choose" data-pick="kitchen"><span class="tag">前回</span><span class="emo">🍳</span><span class="ttl">キッチン</span><span class="sub">ゆで時間を計る・縦画面</span></button>
     </div>
   </div>
 
@@ -813,7 +861,10 @@ document.getElementById("kSpeech").addEventListener("click", () => kSay(pick(kTi
    ========================================================= */
 let mode = store.get("mode", "pomodoro");
 function setMode(m){
+  // キッチンへ切り替えるとき、動いているポモドーロは一時停止する
+  if (m === "kitchen" && mode !== "kitchen" && pomo.running) pomoPause();
   mode = m; store.set("mode", m);
+  document.querySelectorAll(".mode-switch button").forEach(b => b.classList.toggle("on", b.dataset.mode === m));
   document.body.classList.toggle("mode-kitchen", m === "kitchen");
   document.title = m === "kitchen" ? "猫キッチンタイマー" : "猫ポモドーロ";
   document.getElementById("rotateText").textContent = m === "kitchen" ? "スマホを縦にしてね" : "スマホを横にしてね";
@@ -821,7 +872,28 @@ function setMode(m){
   // ホーム画面から開いた全画面のときは、向きを自動で合わせる(できない環境では何もしない)
   try{ screen.orientation.lock(m === "kitchen" ? "portrait" : "landscape").catch(() => {}); }catch{}
 }
-document.querySelectorAll("[data-mode]").forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
+document.querySelectorAll("[data-mode]").forEach(b => b.addEventListener("click", () => { if (b.dataset.mode !== mode) setMode(b.dataset.mode); }));
+
+// キッチン画面の「ポモドーロは一時停止中」表示(止めたポモドーロがあるときだけ出す)
+function renderPomoNote(){
+  const paused = !pomo.running && pomo.left() > 0 && pomo.left() < pomo.total;
+  document.getElementById("kPomo").classList.toggle("show", mode === "kitchen" && paused);
+  document.getElementById("kPomoLeft").textContent = fmt(pomo.left());
+}
+
+/* ===== 起動時のモード選択(毎回出す。前回のモードを光らせる) ===== */
+function openChooser(){
+  const h = new Date().getHours(), p = getPeriod(h);
+  document.getElementById("chooserHello").textContent =
+    { morning: "おはよう。今日はなにする?", afternoon: "こんにちは。なにする?", night: "こんばんは。なにする?", midnight: "夜ふかしさん、なにする?" }[p];
+  document.querySelectorAll(".choose").forEach(c => c.classList.toggle("last", c.dataset.pick === mode));
+  document.body.classList.add("choosing");
+}
+document.querySelectorAll(".choose").forEach(c => c.addEventListener("click", () => {
+  unlockAudio();
+  document.body.classList.remove("choosing");
+  setMode(c.dataset.pick);
+}));
 document.getElementById("rotateSwitch").addEventListener("click", () => setMode(mode === "kitchen" ? "pomodoro" : "kitchen"));
 
 /* ===== 設定パネル ===== */
@@ -893,6 +965,8 @@ document.addEventListener("visibilitychange", () => {
 
 /* ===== 起動 ===== */
 setMode(mode);
+openChooser();
+setInterval(renderPomoNote, 500);
 renderCount();
 say(pick(LINES.idle[getPeriod(new Date().getHours())]));
 kSay(pick(LINES.kIdle));
