@@ -246,6 +246,19 @@
   .choose.last .tag{display:block}
   @media (orientation:portrait){ #chooser .cards{flex-direction:column;width:min(380px,100%)} }
 
+  /* ===== ホーム画面に置く(インストールできるときだけ表示) ===== */
+  [data-install],.install-row{display:none}
+  body.can-install [data-install]{display:inline-flex}
+  body.can-install .install-row{display:block}
+  #chooser .install-btn{align-items:center;gap:6px;border:1px solid var(--glass-line);background:rgba(255,255,255,.1);
+    color:var(--text);font:inherit;font-size:14px;padding:8px 18px;border-radius:999px;cursor:pointer}
+  #installHelp{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(10,8,20,.6)}
+  #installHelp.open{display:flex}
+  #installHelp .card{background:#2b2442;border:1px solid var(--glass-line);border-radius:20px;padding:18px 22px;width:min(360px,92vw);line-height:1.7}
+  #installHelp h2{font-size:16px;margin-bottom:8px}
+  #installHelp ol{padding-left:1.4em;font-size:14px}
+  #installHelp .btn{margin-top:12px;width:100%}
+
   /* 🍅の数が増えたとき1回だけ弾む */
   #count.bump{animation:bump 300ms var(--ease-out)}
   @keyframes bump{50%{transform:scale(1.15)}}
@@ -358,6 +371,10 @@
       <div class="snd snd-pomo"><span>ポモドーロの音</span><div class="snd-list" data-snd="pomoSound"></div></div>
       <div class="snd"><span>キッチンの音</span><div class="snd-list" data-snd="kitchenSound"></div></div>
       <p class="snd-note">押すと試し聞きできるよ</p>
+      <div class="install-row">
+        <h3 class="sec">📲 アプリ</h3>
+        <div class="row"><span>ホーム画面に置く</span><button class="toggle" data-install>置く</button></div>
+      </div>
       </div>
       <button class="btn close" id="closeSheet">とじる</button>
     </div>
@@ -369,6 +386,20 @@
     <div class="cards">
       <button class="choose" data-pick="pomodoro"><span class="tag">前回</span><span class="emo">🍅</span><span class="ttl">ポモドーロ</span><span class="sub">集中する・横画面</span></button>
       <button class="choose" data-pick="kitchen"><span class="tag">前回</span><span class="emo">🍳</span><span class="ttl">キッチン</span><span class="sub">ゆで時間を計る・縦画面</span></button>
+    </div>
+    <button class="install-btn" data-install>📲 ホーム画面に置く</button>
+  </div>
+
+  <!-- iPhone用:ホーム画面への置き方の案内 -->
+  <div id="installHelp">
+    <div class="card">
+      <h2>📲 ホーム画面に置く方法</h2>
+      <ol>
+        <li>Safariの下にある <b>共有ボタン</b>(□に↑)を押す</li>
+        <li>メニューから <b>「ホーム画面に追加」</b> を選ぶ</li>
+        <li>右上の <b>「追加」</b> を押す</li>
+      </ol>
+      <button class="btn" id="installHelpClose">わかった</button>
     </div>
   </div>
 
@@ -962,6 +993,31 @@ function tick(){
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible"){ wakeLock = null; updateWakeLock(); tick(); }
 });
+
+/* ===== ホーム画面に置く(アプリとしてインストール) =====
+   Android・PCのChrome/Edge:ボタンでインストールの確認を出す
+   iPhone(Safari):その仕組みがないので、置き方の案内を出す
+   すでにホーム画面から開いているときはボタンを隠す */
+let installEvent = null;
+const isInstalled = () => matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches || navigator.standalone === true;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+function renderInstall(){ document.body.classList.toggle("can-install", !isInstalled() && (!!installEvent || isIOS)); }
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvent = e; renderInstall(); });
+addEventListener("appinstalled", () => {
+  installEvent = null; renderInstall();
+  (mode === "kitchen" ? kSay : say)("ホーム画面に置いたよ。次からはアイコンから開いてにゃ。");
+});
+document.querySelectorAll("[data-install]").forEach(b => b.addEventListener("click", async () => {
+  if (installEvent){
+    installEvent.prompt();
+    try{ await installEvent.userChoice; }catch{}
+    installEvent = null; renderInstall();
+  } else if (isIOS){
+    document.getElementById("installHelp").classList.add("open");
+  }
+}));
+document.getElementById("installHelpClose").addEventListener("click", () => document.getElementById("installHelp").classList.remove("open"));
+renderInstall();
 
 /* ===== 起動 ===== */
 setMode(mode);
