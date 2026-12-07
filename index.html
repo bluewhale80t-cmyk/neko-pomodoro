@@ -249,7 +249,7 @@
   /* ===== ホーム画面に置く(インストールできるときだけ表示) ===== */
   [data-install],.install-row{display:none}
   body.can-install [data-install]{display:inline-flex}
-  body.can-install .install-row{display:block}
+  .install-row{display:block}   /* 設定の中では常に表示(中身は状態で変わる) */
   #chooser .install-btn{align-items:center;gap:6px;border:1px solid var(--glass-line);background:rgba(255,255,255,.1);
     color:var(--text);font:inherit;font-size:14px;padding:8px 18px;border-radius:999px;cursor:pointer}
   #installHelp{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(10,8,20,.6)}
@@ -373,7 +373,7 @@
       <p class="snd-note">押すと試し聞きできるよ</p>
       <div class="install-row">
         <h3 class="sec">📲 アプリ</h3>
-        <div class="row"><span>ホーム画面に置く</span><button class="toggle" data-install>置く</button></div>
+        <div class="row"><span>ホーム画面に置く</span><span id="instDone" class="snd-note" style="opacity:.9">✓ ホーム画面に置いてあるよ</span><button class="toggle" id="instSetBtn">置く</button></div>
       </div>
       </div>
       <button class="btn close" id="closeSheet">とじる</button>
@@ -394,10 +394,15 @@
   <div id="installHelp">
     <div class="card">
       <h2>📲 ホーム画面に置く方法</h2>
-      <ol>
+      <ol id="helpIOS">
         <li>Safariの下にある <b>共有ボタン</b>(□に↑)を押す</li>
         <li>メニューから <b>「ホーム画面に追加」</b> を選ぶ</li>
         <li>右上の <b>「追加」</b> を押す</li>
+      </ol>
+      <ol id="helpChrome">
+        <li>Chromeの右上にある <b>⋮</b> を押す</li>
+        <li><b>「アプリをインストール」</b> か <b>「ホーム画面に追加」</b> を選ぶ</li>
+        <li>確認が出たら <b>「インストール」</b> を押す</li>
       </ol>
       <button class="btn" id="installHelpClose">わかった</button>
     </div>
@@ -1001,19 +1006,32 @@ document.addEventListener("visibilitychange", () => {
 let installEvent = null;
 const isInstalled = () => matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches || navigator.standalone === true;
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-function renderInstall(){ document.body.classList.toggle("can-install", !isInstalled() && (!!installEvent || isIOS)); }
+function renderInstall(){
+  const installed = isInstalled();
+  document.body.classList.toggle("can-install", !installed && (!!installEvent || isIOS));
+  // 設定の中:置いてあれば「置いてあるよ」、ボタンで置けるなら「置く」、それ以外は「置き方」の案内
+  document.getElementById("instDone").style.display = installed ? "" : "none";
+  const b = document.getElementById("instSetBtn");
+  b.style.display = installed ? "none" : "";
+  b.textContent = installEvent ? "置く" : "置き方";
+}
+function openInstallHelp(){
+  document.getElementById("helpIOS").style.display = isIOS ? "" : "none";
+  document.getElementById("helpChrome").style.display = isIOS ? "none" : "";
+  document.getElementById("installHelp").classList.add("open");
+}
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvent = e; renderInstall(); });
 addEventListener("appinstalled", () => {
   installEvent = null; renderInstall();
   (mode === "kitchen" ? kSay : say)("ホーム画面に置いたよ。次からはアイコンから開いてにゃ。");
 });
-document.querySelectorAll("[data-install]").forEach(b => b.addEventListener("click", async () => {
+document.querySelectorAll("[data-install],#instSetBtn").forEach(b => b.addEventListener("click", async () => {
   if (installEvent){
     installEvent.prompt();
     try{ await installEvent.userChoice; }catch{}
     installEvent = null; renderInstall();
-  } else if (isIOS){
-    document.getElementById("installHelp").classList.add("open");
+  } else {
+    openInstallHelp();
   }
 }));
 document.getElementById("installHelpClose").addEventListener("click", () => document.getElementById("installHelp").classList.remove("open"));
